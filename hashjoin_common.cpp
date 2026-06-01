@@ -183,12 +183,6 @@ std::vector<std::size_t> compute_histogram(const std::vector<Record>& rel, std::
 //
 // Given a histogram, compute the begin offsets of each partition.
 //
-// Example:
-//   hist  = [0, 1, 2, 5]
-//   begin = [0, 0, 1, 3]
-//
-// Then partition p occupies (begin[p], begin[p] + hist[p]).
-//
 std::vector<std::size_t> exclusive_prefix_sum(const std::vector<std::size_t>& hist) {
     std::vector<std::size_t> begin(hist.size(), 0);
     std::size_t running = 0;

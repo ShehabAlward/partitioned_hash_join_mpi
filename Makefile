@@ -1,4 +1,5 @@
 CXX := g++
+MPICXX ?= mpic++
 CXXFLAGS += -std=c++20 -Wall -pthread
 OPTFLAGS := -O3
 OPENMP_FLAGS := -fopenmp
@@ -8,11 +9,13 @@ SEQ_SRC := $(COMMON_SRC) hashjoin_seq_impl.cpp hashjoin_par_impl.cpp main_seq.cp
 PAR_SRC := $(COMMON_SRC) hashjoin_seq_impl.cpp hashjoin_par_impl.cpp main_par.cpp
 OMP_LOOP_SRC := $(COMMON_SRC) hashjoin_seq_impl.cpp hashjoin_par_impl.cpp hashjoin_omp_loop_impl.cpp main_omp_loop.cpp
 OMP_TASK_SRC := $(COMMON_SRC) hashjoin_seq_impl.cpp hashjoin_par_impl.cpp hashjoin_omp_task_impl.cpp main_omp_task.cpp
+MPI_SRC := $(COMMON_SRC) hashjoin_seq_impl.cpp hashjoin_par_impl.cpp hashjoin_mpi_impl.cpp main_mpi.cpp
 
 TARGET_SEQ := hashjoin_seq
 TARGET_PARALLEL := hashjoin_parallel
 TARGET_OMP_LOOP := hashjoin_omp_loop
 TARGET_OMP_TASK := hashjoin_omp_task
+TARGET_MPI := hashjoin_mpi
 
 THREAD_POW2 ?= 2 4 8 16 32 64 128 256
 PARTITIONS ?= 1024
@@ -33,9 +36,9 @@ WEAK_NS_PER_THREAD ?= 400000
 STRONG_NR ?= 60000000
 STRONG_NS ?= 60000000
 
-.PHONY: all seq parallel omp_loop omp_task clean \
-        run_seq_small run_par_small_verify run_omp_loop_small_verify run_omp_task_small_verify \
-        run_seq_small_skewed_verify run_par_small_skewed_verify run_omp_loop_small_skewed_verify run_omp_task_small_skewed_verify \
+.PHONY: all seq parallel omp_loop omp_task mpi clean \
+        run_seq_small run_par_small_verify run_omp_loop_small_verify run_omp_task_small_verify run_mpi_small_verify \
+        run_seq_small_skewed_verify run_par_small_skewed_verify run_omp_loop_small_skewed_verify run_omp_task_small_skewed_verify run_mpi_small_skewed_verify \
         run_strong_scalability run_weak_scalability \
         run_omp_loop_strong_scalability run_omp_loop_weak_scalability \
         run_omp_task_strong_scalability run_omp_task_weak_scalability \
@@ -44,7 +47,7 @@ STRONG_NS ?= 60000000
         run_omp_task_skewed_strong_scalability run_omp_task_skewed_weak_scalability \
         run_scalability_experiments run_skewed_scalability_experiments
 
-all: seq parallel omp_loop omp_task
+all: seq parallel omp_loop omp_task mpi
 
 seq:
 	$(CXX) $(CXXFLAGS) $(OPTFLAGS) $(SEQ_SRC) -o $(TARGET_SEQ)
@@ -57,6 +60,9 @@ omp_loop:
 
 omp_task:
 	$(CXX) $(CXXFLAGS) $(OPTFLAGS) $(OPENMP_FLAGS) -DHASHJOIN_HAS_OPENMP_TASK $(OMP_TASK_SRC) -o $(TARGET_OMP_TASK)
+
+mpi:
+	$(MPICXX) $(CXXFLAGS) $(OPTFLAGS) -DHASHJOIN_HAS_MPI $(MPI_SRC) -o $(TARGET_MPI)
 
 # ---------------------------------------------------------
 # CORRECTNESS TARGETS
@@ -74,6 +80,9 @@ run_omp_loop_small_verify: omp_loop
 run_omp_task_small_verify: omp_task
 	./$(TARGET_OMP_TASK) -nr 500 -ns 500 -seed 42 -max-key 500 -p 64 -t 4 -verify $(DIST_ARGS)
 
+run_mpi_small_verify: mpi
+	mpirun -np 4 ./$(TARGET_MPI) -nr 500 -ns 500 -seed 42 -max-key 500 -p 64 -verify $(DIST_ARGS)
+
 run_seq_small_skewed_verify: seq
 	./$(TARGET_SEQ) -nr 500 -ns 500 -seed 42 -max-key 500 -p 64 $(SKEW_ARGS) -verify $(DIST_ARGS)
 
@@ -85,6 +94,9 @@ run_omp_loop_small_skewed_verify: omp_loop
 
 run_omp_task_small_skewed_verify: omp_task
 	./$(TARGET_OMP_TASK) -nr 500 -ns 500 -seed 42 -max-key 500 -p 64 -t 4 $(SKEW_ARGS) -verify $(DIST_ARGS)
+
+run_mpi_small_skewed_verify: mpi
+	mpirun -np 4 ./$(TARGET_MPI) -nr 500 -ns 500 -seed 42 -max-key 500 -p 64 $(SKEW_ARGS) -verify $(DIST_ARGS)
 
 # ---------------------------------------------------------
 # C++ THREADS BENCHMARKS: UNIFORM WORKLOAD
@@ -274,4 +286,4 @@ run_scalability_experiments: run_strong_scalability run_weak_scalability run_omp
 run_skewed_scalability_experiments: run_skewed_strong_scalability run_skewed_weak_scalability run_omp_loop_skewed_strong_scalability run_omp_loop_skewed_weak_scalability run_omp_task_skewed_strong_scalability run_omp_task_skewed_weak_scalability
 
 clean:
-	rm -f $(TARGET_SEQ) $(TARGET_PARALLEL) $(TARGET_OMP_LOOP) $(TARGET_OMP_TASK)
+	rm -f $(TARGET_SEQ) $(TARGET_PARALLEL) $(TARGET_OMP_LOOP) $(TARGET_OMP_TASK) $(TARGET_MPI)

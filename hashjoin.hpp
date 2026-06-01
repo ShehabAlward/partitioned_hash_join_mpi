@@ -15,6 +15,16 @@ struct ProfilingTimers {
     double local_join = 0.0;
 };
 
+struct MpiProfilingTimers {
+    double generation = 0.0;
+    double local_classification = 0.0;
+    double communication = 0.0;
+    double local_repartition = 0.0;
+    double local_join = 0.0;
+    double reduction = 0.0;
+    double total = 0.0;
+};
+
 
 // ------------------------------------------------------------
 // Partitioned relation metadata
@@ -96,3 +106,4 @@ JoinResult partitioned_hash_join_omp_loop(const std::vector<Record>& r,
                                            ProfilingTimers& timers);
 
 int run_hashjoin_main(int argc, char** argv, const std::string& mode);
+int run_hashjoin_mpi_main(int argc, char** argv);
