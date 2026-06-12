@@ -59,8 +59,6 @@ std::uint64_t uniform_key_at(std::uint64_t global_index,
         return 0ULL;
     }
 
-    // This is exactly equivalent to generate_relation(...), whose i-th output is
-    // splitmix64_mix(seed + (i + 1) * kSplitmixIncrement) % max_key.
     const std::uint64_t state = seed + (global_index + 1ULL) * kSplitmixIncrement;
     return splitmix64_mix(state) % max_key;
 }
@@ -105,9 +103,6 @@ std::vector<Record> generate_relation_range_skewed(std::size_t global_begin,
                                      upper})));
     const std::uint32_t effective_skew = std::min<std::uint32_t>(skew_percent, 100U);
 
-    // The skewed generator consumes a variable number of random values per record.
-    // To preserve exactly the Module 3 dataset, each rank advances the same stateful
-    // generator up to its first global index, then stores only its local slice.
     std::uint64_t state = seed;
     const std::size_t global_end = global_begin + local_count;
     std::size_t out_pos = 0;
@@ -366,15 +361,6 @@ void print_mpi_report(const JoinResult& result,
     print_seconds("Redistribution total", redistribution);
     print_seconds("Local join", timers.local_join);
     print_seconds("Final reduction", timers.reduction);
-
-    std::cout << "\nCSV\n";
-    std::cout << "mode,ranks,nr,ns,p,workload,total,redistribution,classification,communication,repartition,local_join,reduction,join_count,checksum1,checksum2\n";
-    std::cout << "mpi," << world_size << ',' << nr << ',' << ns << ',' << p << ',' << workload << ','
-              << std::fixed << std::setprecision(9)
-              << timers.total << ',' << redistribution << ',' << timers.local_classification << ','
-              << timers.communication << ',' << timers.local_repartition << ',' << timers.local_join << ','
-              << timers.reduction << ',' << result.join_count << ',' << result.checksum1 << ','
-              << result.checksum2 << '\n';
 }
 
 } // anonymous namespace

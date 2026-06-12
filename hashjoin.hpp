@@ -87,23 +87,7 @@ JoinResult partitioned_hash_join_sequential(const std::vector<Record>& r,
                                             const std::vector<Record>& s,
                                             std::uint32_t p,
                                             ProfilingTimers& timers);
-JoinResult partitioned_hash_join_parallel(const std::vector<Record>& r,
-                                          const std::vector<Record>& s,
-                                          std::uint32_t p,
-                                          std::uint32_t num_threads,
-                                          ProfilingTimers& timers);
 JoinResult naive_join_verifier(const std::vector<Record>& r, const std::vector<Record>& s);
-
-JoinResult partitioned_hash_join_omp_task(const std::vector<Record>& r,
-                                           const std::vector<Record>& s,
-                                           std::uint32_t p,
-                                           std::uint32_t num_threads,
-                                           ProfilingTimers& timers);
-JoinResult partitioned_hash_join_omp_loop(const std::vector<Record>& r,
-                                           const std::vector<Record>& s,
-                                           std::uint32_t p,
-                                           std::uint32_t num_threads,
-                                           ProfilingTimers& timers);
 
 int run_hashjoin_main(int argc, char** argv, const std::string& mode);
 int run_hashjoin_mpi_main(int argc, char** argv);

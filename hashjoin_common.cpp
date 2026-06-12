@@ -42,14 +42,13 @@ bool has_flag(int argc, char** argv, const std::string& name) {
 void usage(const char* prog) {
     std::cerr
         << "Usage:\n"
-        << "  " << prog << " -nr NR -ns NS -seed SEED -max-key K -p P [-t T] [-workload uniform|skewed] [-verify] [-print-dist]\n\n"
+        << "  " << prog << " -nr NR -ns NS -seed SEED -max-key K -p P [-workload uniform|skewed] [-verify] [-print-dist]\n\n"
         << "Parameters:\n"
         << "  -nr               Number of records in relation R\n"
         << "  -ns               Number of records in relation S\n"
         << "  -seed             Deterministic seed\n"
         << "  -max-key          Keys are generated in [0, max-key)\n"
         << "  -p                Number of partitions (power of two required in this reference code)\n"
-        << "  -t                Number of threads for parallel versions (default: 1)\n"
         << "  -workload         uniform or skewed (default: uniform)\n"
         << "  -hot-partitions   Number of hot partitions for skewed workload (default: 16)\n"
         << "  -skew-percent     Percentage of records forced into hot partitions (default: 80)\n"
@@ -379,17 +378,6 @@ namespace {
                 << "\n";
     }
 
-    bool validate_parallel_vs_sequential(const JoinResult& seq,
-                                        const JoinResult& par) {
-        if (!same_join_result(seq, par)) {
-            std::cerr << "Validation failed: parallel != sequential\n";
-            print_join_result("Seq", seq);
-            print_join_result("Par", par);
-            return false;
-        }
-        return true;
-    }
-
     bool validate_against_naive(const std::vector<Record>& R,
                                 const std::vector<Record>& S,
                                 std::uint32_t P) {
@@ -514,10 +502,7 @@ void analyze_distribution(const std::vector<Record>& rel, std::uint32_t p) {
 
 
 int run_hashjoin_main(int argc, char** argv, const std::string& mode) {
-    const bool use_parallel = (mode == "C++ threads");
-    const bool use_omp_loop = (mode == "OpenMP loop");
-    const bool use_omp_task = (mode == "OpenMP task");
-    std::uint64_t nr = 0, ns = 0, seed = 0, max_key = 0, p = 0, t = 1;
+    std::uint64_t nr = 0, ns = 0, seed = 0, max_key = 0, p = 0;
     std::uint64_t hot_partitions_arg = 16;
     std::uint64_t skew_percent_arg = 80;
     std::string workload = "uniform";
@@ -528,11 +513,6 @@ int run_hashjoin_main(int argc, char** argv, const std::string& mode) {
         !read_arg_u64(argc, argv, "-max-key", max_key) ||
         !read_arg_u64(argc, argv, "-p", p)) {
         usage(argv[0]);
-        return 1;
-    }
-
-    if (read_arg_u64(argc, argv, "-t", t) && t == 0) {
-        std::cerr << "Error: thread count must be at least 1.\n";
         return 1;
     }
 
@@ -565,13 +545,7 @@ int run_hashjoin_main(int argc, char** argv, const std::string& mode) {
         return 1;
     }
 
-    if (t > std::numeric_limits<std::uint32_t>::max()) {
-        std::cerr << "Error: thread count too large.\n";
-        return 1;
-    }
-
     const std::uint32_t P = static_cast<std::uint32_t>(p);
-    const std::uint32_t T = static_cast<std::uint32_t>(t);
     const std::uint32_t hot_partitions = static_cast<std::uint32_t>(hot_partitions_arg);
     const std::uint32_t skew_percent = static_cast<std::uint32_t>(skew_percent_arg);
     const bool verify = has_flag(argc, argv, "-verify");
@@ -600,27 +574,7 @@ int run_hashjoin_main(int argc, char** argv, const std::string& mode) {
 
     // Time only the join pipeline, not input generation.
     const auto t0 = std::chrono::steady_clock::now();
-    JoinResult result{};
-    if (use_parallel) {
-        result = partitioned_hash_join_parallel(R, S, P, T, timers);
-    } else if (use_omp_loop) {
-#ifdef HASHJOIN_HAS_OPENMP_LOOP
-        result = partitioned_hash_join_omp_loop(R, S, P, T, timers);
-#else
-        std::cerr << "Error: this binary was not built with the OpenMP loop implementation.\n";
-        return 1;
-#endif
-    } else if (use_omp_task) {
-#ifdef HASHJOIN_HAS_OPENMP_TASK
-        result = partitioned_hash_join_omp_task(R, S, P, T, timers);
-#else
-        std::cerr << "Error: this binary was not built with the OpenMP task implementation.\n";
-        return 1;
-#endif
-    } else {
-        result = partitioned_hash_join_sequential(R, S, P, timers);
-    }
-
+    const JoinResult result = partitioned_hash_join_sequential(R, S, P, timers);
     const auto t1 = std::chrono::steady_clock::now();
 
     const double sec = std::chrono::duration<double>(t1 - t0).count();
@@ -640,7 +594,6 @@ int run_hashjoin_main(int argc, char** argv, const std::string& mode) {
     print_line("Relation R", NR);
     print_line("Relation S", NS);
     print_line("Partitions", P);
-    print_line("Threads", T);
     print_line("Seed", seed);
     print_line("Key range", std::string("[0, ") + std::to_string(max_key) + ")");
     print_line("Workload", workload);
@@ -671,12 +624,10 @@ int run_hashjoin_main(int argc, char** argv, const std::string& mode) {
     }
     
     bool validation_ok = true;
-    const bool is_parallel_implementation = use_parallel || use_omp_loop || use_omp_task;
-    const bool is_sequential_mode = !is_parallel_implementation;
 
     if (verify) {
         // Strong validation for small sequential runs.
-        if (NR <= 500 && NS <= 500 && is_sequential_mode) {
+        if (NR <= 500 && NS <= 500) {
             validation_ok = validate_partition_pipeline(R, S, P) &&
                             validate_against_naive(R, S, P);
 
@@ -686,22 +637,6 @@ int run_hashjoin_main(int argc, char** argv, const std::string& mode) {
             }
 
             std::cout << "Validation Small = OK\n";
-        }
-
-        // Main validation for all parallel implementations.
-        if (is_parallel_implementation) {
-            ProfilingTimers seq_validation_timers{};
-            const JoinResult seq_result =
-                partitioned_hash_join_sequential(R, S, P, seq_validation_timers);
-
-            validation_ok = validate_parallel_vs_sequential(seq_result, result);
-
-            if (!validation_ok) {
-                std::cerr << "Validation Implementation VS Sequential = FAILED\n";
-                return 2;
-            }
-
-            std::cout << "Validation Implementation VS Sequential = OK\n";
         }
     } else {
         std::cout << "Validation skipped (use -verify flag to enable)\n";
